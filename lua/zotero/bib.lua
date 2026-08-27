@@ -193,15 +193,76 @@ M.locate_tex_bib = function()
   return root_dir .. '/references.bib'
 end
 
-M.locate_typst_bib = function()
-  local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
-  for _, line in ipairs(lines) do
-    local location = line:match("^#bibliography%((.+)%)")
-    if location then
-      return location:sub(2,-2)
+local function find_typst_bibliography(node, bufnr)
+  if node:type() == 'call' then
+    local item = node:field('item')[1]
+    if item and vim.treesitter.get_node_text(item, bufnr) == 'bibliography' then
+      for child in node:iter_children() do
+        if child:named() and child:type() == 'group' then
+          for argument in child:iter_children() do
+            if argument:named() and argument:type() ~= 'tagged' then
+              if argument:type() == 'string' then
+                local location = vim.treesitter.get_node_text(argument, bufnr)
+                return location:sub(2, -2), true
+              end
+              return nil, true
+            end
+          end
+          return nil, true
+        end
+      end
     end
   end
-  return "references.bib"
+
+  for child in node:iter_children() do
+    if child:named() then
+      local location, found = find_typst_bibliography(child, bufnr)
+      if found then
+        return location, true
+      end
+    end
+  end
+  return nil, false
+end
+
+local function locate_typst_bib_on_single_line(lines)
+  local found = false
+  for _, line in ipairs(lines) do
+    if line:match '^%s*#bibliography%s*%(' then
+      found = true
+      local location = line:match '^%s*#bibliography%s*%(%s*"([^"]+)"%s*[,)]'
+      if location then
+        return location, true
+      end
+    end
+  end
+  return nil, found
+end
+
+M.locate_typst_bib = function()
+  local bufnr = 0
+  local ok, location = pcall(function()
+    local parser = vim.treesitter.get_parser(bufnr, 'typst')
+    local tree = parser:parse()[1]
+    return find_typst_bibliography(tree:root(), bufnr)
+  end)
+  if ok and location then
+    return location
+  end
+
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local found
+  location, found = locate_typst_bib_on_single_line(lines)
+  if location then
+    return location
+  end
+  if found then
+    vim.notify(
+      '[zotero] Could not determine the bibliography path. Multiline calls require the Typst Tree-sitter parser, and the first argument must be a string literal.',
+      vim.log.levels.WARN
+    )
+  end
+  return 'references.bib'
 end
 
 M.locate_org_bib = function()
