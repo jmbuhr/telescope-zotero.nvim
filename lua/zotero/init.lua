@@ -253,10 +253,16 @@ local insert_entry = function(entry, insert_key_fn, locate_bib_fn)
   end
 
   -- Check if citation has already been placed in bib file at bib_path
+  local bib_lines = {}
   for line in lines do
-    if string.match(line, '^@') and string.match(line, citekey) then
-      return
-    end
+    table.insert(bib_lines, line)
+  end
+  if bib.has_citekey(table.concat(bib_lines, '\n'), citekey) then
+    vim.notify(
+      ('[zotero] @%s already in %s, skipping copy to bibliography'):format(citekey, bib_path),
+      vim.log.levels.INFO
+    )
+    return
   end
 
   -- Otherwise, append the entry to the bib file at bib_path

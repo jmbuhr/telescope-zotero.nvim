@@ -215,6 +215,33 @@ M.locate_org_bib = function()
   return "references.bib"
 end
 
+local ignored_entry_types = {
+  comment = true,
+  preamble = true,
+  string = true,
+}
+
+---Checks whether BibTeX content contains an exact, case-sensitive citation key
+---@param bib_content string Bibliography content to search
+---@param citekey string Citation key to find
+---@return boolean
+M.has_citekey = function(bib_content, citekey)
+  if citekey == '' then
+    return false
+  end
+
+  -- Entry headers may be indented or split across lines. Extract the key first
+  -- so punctuation in it is compared literally instead of as a Lua pattern.
+  local content = '\n' .. bib_content
+  for entry_type, entry_key in content:gmatch '\n[ \t]*@([%a]+)%s*[%(%{]%s*([^,%s]+)%s*,' do
+    if not ignored_entry_types[entry_type:lower()] and entry_key == citekey then
+      return true
+    end
+  end
+
+  return false
+end
+
 M.entry_to_bib_entry = function(entry)
   local bib_entry = '@'
   local item = entry.value
